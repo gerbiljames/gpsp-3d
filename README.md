@@ -153,6 +153,7 @@ in the store.
   **Startup** (skip or play the GBA intro, which needs your own `gba_bios.bin` in
   `sdmc:/3ds/gpsp3d/`), **Bottom screen** (Simple / Performance, with the speed,
   skipped frames and timing / Off after 10 s),
+  **Archipelago** (see [Archipelago](#archipelago)),
   **Save file** (where the current game's save is) and **Credits**).
 - **3D:** raise the 3DS 3D slider. **3D tab -> Strength** scales the effect.
   **3D tab -> Layer style** picks a preset. **3D tab -> Settings for** chooses
@@ -183,6 +184,46 @@ in the store.
 If the app ever freezes while starting the GPU display, the next launch shows
 a message and turns **System -> GPU display** off, so you can always get back
 in.
+
+## Archipelago
+
+gpSP 3D can play [Archipelago](https://archipelago.gg) randomizers for GBA
+games that use Archipelago's BizHawk Client, such as Pokemon Emerald, Pokemon
+FireRed and LeafGreen, The Minish Cap and Metroid: Zero Mission. The game runs
+on the 3DS, and the BizHawk Client runs on a PC on the same Wi-Fi network.
+
+1. Make the patched ROM on the PC: open the patch file (`.apemerald` and so
+   on) with the Archipelago Launcher. The patched ROM is written next to the
+   patch file. Copy it to the SD card.
+2. On the 3DS, turn on **System -> Archipelago** and start the game. The bottom
+   screen shows `Archipelago: waiting on <3DS address>:43055`. Give the 3DS a
+   reserved address in your router, so the next step keeps working.
+3. The BizHawk Client only connects to `127.0.0.1`, so forward port 43055 on
+   the PC to the 3DS.
+   - Linux and macOS, with `socat` (it runs until you stop it):
+
+     ```
+     socat TCP-LISTEN:43055,fork,reuseaddr TCP:<3DS address>:43055
+     ```
+
+   - Windows, from an administrator terminal (the rule stays across reboots):
+
+     ```
+     netsh interface portproxy add v4tov4 listenaddress=127.0.0.1 listenport=43055 connectaddress=<3DS address> connectport=43055
+     ```
+
+     To remove it: `netsh interface portproxy delete v4tov4 listenaddress=127.0.0.1 listenport=43055`
+4. On the PC, start **BizHawk Client** from the Archipelago Launcher and
+   connect it to your room. Don't open the patch file to start the game: that
+   starts an emulator on the PC. Within a few seconds the bottom screen shows
+   `Archipelago: connected`.
+
+- The game doesn't run while the menu is open or the lid is closed, so the
+  client loses the connection. It reconnects by itself when you go back to the
+  game.
+- Messages the client sends to the game show under the status on the
+  **Simple** bottom screen.
+- One game at a time per 3DS.
 
 ## HOME Menu icons for your games
 
@@ -264,7 +305,8 @@ start `gpsp3d.3dsx` with the game's path as its argument also work.
 You need [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the 3DS
 packages (`3ds-dev`, which includes libctru, citro3d and picasso) and, for Icon
 Maker, `3ds-libjpeg-turbo` and `3ds-libpng` (`dkp-pacman -S 3ds-libjpeg-turbo
-3ds-libpng`), plus `makerom` and `bannertool` in your PATH.
+3ds-libpng`), plus `makerom` and `bannertool` in your PATH. The Archipelago
+server needs `3ds-libjson-c`; without it the app is built without the server.
 
 ```
 git clone https://github.com/bheppe/gpsp-3d

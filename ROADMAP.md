@@ -106,6 +106,7 @@ What's been reported, what's done, and what's next. Reports come from
 |---|---|
 | **New 3DS: drawing on its own CPU core** instead of sharing core 2 with the system | 📋 |
 | **Dynarec register allocation**: Mario Golf, the Super Mario Galaxy port, Golden Sun and WarioWare: Twisted on Old 3DS (#8, #10) | 📋 |
+| **System → Archipelago**: a server for Archipelago's BizHawk Client, so GBA randomizers (Pokémon Emerald, FireRed, ...) run on the 3DS with the client on a PC | 🧪 gerbiljames (GitHub) |
 
 **Icon Maker v0.2: box art** (released with gpSP 3D v0.1.7)
 

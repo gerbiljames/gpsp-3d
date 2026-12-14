@@ -26,6 +26,7 @@
 #include "guide.h"
 #include "update.h"
 #include "overlay.h"
+#include "bhc_server.h"
 
 /* gpSP takes up to 32 MB of the normal heap for ROM blocks, so keep the linear
  * heap (only needed for framebuffers and audio) small. */
@@ -154,6 +155,7 @@ static int opt_ff_speed = 0;
 static bool ff_on;               /* toggle mode: fast forward is on */
 static int opt_rtc;           /* real-time clock: 0 Auto (the core decides), 1 On, 2 Off */
 static int opt_update = 1;    /* check GitHub for a newer release at startup */
+static int opt_ap;            /* Archipelago BizHawk Client server while a game runs */
 static int opt_rtc_days, opt_rtc_hours;   /* added to the 3DS clock for the game (a wrong 3DS clock) */
 static int opt_intro;         /* 1: start games with the GBA intro (needs the user's gba_bios.bin) */
 static int opt_bottom;        /* bottom screen while playing: 0 simple, 1 performance stats, 2 off after 10 s */
@@ -426,6 +428,8 @@ static void config_load(void)
          opt_overlay = atoi(eq) ? 1 : 0;
       else if (!strcmp(line, "update_check"))
          opt_update = atoi(eq) ? 1 : 0;
+      else if (!strcmp(line, "archipelago"))
+         opt_ap = atoi(eq) ? 1 : 0;
       else if (!strcmp(line, "rtc_days"))
          opt_rtc_days = clampi(atoi(eq), -365, 365);
       else if (!strcmp(line, "rtc_hours"))
@@ -496,10 +500,12 @@ static void config_save(void)
       return;
    fprintf(f, "last_dir=%s\nframe_skip=%d\nprofiler=%d\ncolor_style=%d\ncore2=%d\ndisplay=%d\ngpu=%d\n"
          "slot=%d\nscaling=%d\naudio_stretch=%d\ncore2_low_prio=%d\nsaturation=%d\nbrightness=%d\n3d_gap_fill=%d\nscreen_effect=%d\n"
-         "ff_toggle=%d\nff_speed=%d\noverlay=%d\nupdate_check=%d\nrtc=%d\nrtc_days=%d\nrtc_hours=%d\nstartup_intro=%d\nbottom=%d\n",
+         "ff_toggle=%d\nff_speed=%d\noverlay=%d\nupdate_check=%d\nrtc=%d\nrtc_days=%d\nrtc_hours=%d\nstartup_intro=%d\nbottom=%d\n"
+         "archipelago=%d\n",
          cur_dir, opt_frameskip, opt_profiler, opt_colorcorr, opt_core2, opt_display, opt_gpu,
          opt_slot, opt_smooth, opt_audio_stretch, opt_lowprio, opt_sat, opt_bright, opt_gapfill, opt_crt,
-         opt_ff_toggle, opt_ff_speed, opt_overlay, opt_update, opt_rtc, opt_rtc_days, opt_rtc_hours, opt_intro, opt_bottom);
+         opt_ff_toggle, opt_ff_speed, opt_overlay, opt_update, opt_rtc, opt_rtc_days, opt_rtc_hours, opt_intro, opt_bottom,
+         opt_ap);
    /* no menu entries for these: written even when empty so they can be found */
    fprintf(f, "save_dir=%s\nstate_dir=%s\nsave_ext=%s\n", opt_save_dir, opt_state_dir, opt_save_ext);
    {
@@ -2010,6 +2016,17 @@ static void hud_show(void)
       else
          ui_text(&ui_font_bold, 12, 96, rom_name, UI_RGB(0xE6, 0xE9, 0xF0), UI_W - 24);
       ui_text_center(&ui_font_body, UI_W / 2, 128, "Tap the screen for the menu", UI_RGB(0x8B, 0x94, 0xA7));
+      if (bhc_running())
+      {
+         char line[96];
+         bhc_status(line, sizeof(line));
+         ui_text_center(&ui_font_small, UI_W / 2, 176, line, UI_RGB(0x8B, 0x94, 0xA7));
+         bhc_message(line, sizeof(line));
+         if (ui_text_w(&ui_font_small, line) <= UI_W - 24)
+            ui_text_center(&ui_font_small, UI_W / 2, 194, line, UI_RGB(0xE6, 0xE9, 0xF0));
+         else
+            ui_text(&ui_font_small, 12, 194, line, UI_RGB(0xE6, 0xE9, 0xF0), UI_W - 24);
+      }
    }
    ui_present();
 }
@@ -2481,6 +2498,8 @@ static bool game_load(void)
    gpsp_tilt_x = gpsp_tilt_y = 0;
    tilt_on = gpsp_tilt_present() && R_SUCCEEDED(HIDUSER_EnableAccelerometer());
    sram_load();
+   if (opt_ap)
+      bhc_start();
    profile_load_fwd();
    keys_load_game();
    guide_open(rom_path, rom_name, APP_DIR);
@@ -2500,6 +2519,7 @@ static void game_unload(void)
 {
    if (!game_loaded)
       return;
+   bhc_stop();
    sram_flush(true);
    guide_close();
    retro_unload_game();
@@ -2761,7 +2781,7 @@ enum {
    /* Keys */
    M_KPERGAME, M_K0, M_K1, M_K2, M_K3, M_K4, M_K5, M_K6, M_K7, M_K8, M_K9, M_KRESET,
    /* System */
-   M_CORE2, M_GPU, M_PRIO, M_C2TEST, M_RTC, M_RTCDAYS, M_RTCHOURS, M_INTRO, M_BOTTOM, M_UPDATE, M_SAVEINFO, M_ABOUT, M_CREDITS,
+   M_CORE2, M_GPU, M_PRIO, M_C2TEST, M_RTC, M_RTCDAYS, M_RTCHOURS, M_INTRO, M_BOTTOM, M_UPDATE, M_AP, M_SAVEINFO, M_ABOUT, M_CREDITS,
    M_HDR
 };
 
@@ -3002,6 +3022,10 @@ static void menu_build(int tab)
                   snprintf(upd_help, sizeof(upd_help), "Version %s is out. Update it in\nUniversal-Updater (or FBI, see GitHub).", update_latest());
                mrow_choice(M_UPDATE, "Check for updates", opt_update ? "On" : "Off", upd_help);
             }
+#ifdef HAVE_BHC
+            mrow_toggle(M_AP, "Archipelago", opt_ap,
+                  "BizHawk Client server for Archipelago,\nport 43055. Needs Wi-Fi.");
+#endif
          }
          if (save_path[0])
          {
@@ -3164,6 +3188,15 @@ static const char *menu_change(int id, int dir, bool has_value, int value)
       case M_INTRO:    opt_intro ^= 1; break;
       case M_BOTTOM:   CYCLEV(opt_bottom, 3); break;
       case M_UPDATE:   opt_update ^= 1; if (opt_update) update_check_start(GPSP3D_VERSION); break;
+      case M_AP:
+         opt_ap ^= 1;
+         if (!game_loaded)
+            break;
+         if (opt_ap)
+            bhc_start();
+         else
+            bhc_stop();
+         break;
       case M_CORE2:
          opt_core2 ^= 1;
          core2_apply();
@@ -3777,6 +3810,7 @@ static void run_game(void)
       }
       drawn = frame_skip_plan();
       retro_run();
+      bhc_frame();
       if (skip_phase == 0)   /* after the last skipped frame: show the drawn one */
          frame_present_deferred();
       t1 = svcGetSystemTick();
@@ -3820,6 +3854,7 @@ static void run_game(void)
             {
                gpsp_frontend_skip = 1;
                retro_run();
+               bhc_frame();
                pending_frames = 0;   /* their sound is dropped */
                extra++;
             }
@@ -3937,6 +3972,14 @@ static void run_game(void)
             h.stat_label[5] = "Emulator";
             snprintf(h.stat_value[5], 40, "%.38s", core_msg);
             h.nstats = core_msg[0] ? 6 : 5;
+            if (bhc_running() && h.nstats < 6)
+            {
+               char line[64];
+               bhc_status(line, sizeof(line));
+               h.stat_label[h.nstats] = "Archipelago";
+               snprintf(h.stat_value[h.nstats], 40, "%.39s", line + strlen("Archipelago: "));
+               h.nstats++;
+            }
             hud_last = h;
             hud_have = true;
             hud_show();

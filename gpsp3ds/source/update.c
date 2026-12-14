@@ -11,8 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <malloc.h>
 #include "update.h"
+#include "net.h"
 #ifdef HAVE_CURL
 #include <curl/curl.h>
 #endif
@@ -74,7 +74,6 @@ static bool take_tag(const char *loc)
 }
 
 #ifdef HAVE_CURL
-#define SOC_SIZE 0x40000
 static int xfer_cb(void *p, curl_off_t a, curl_off_t b, curl_off_t c, curl_off_t d)
 {
    (void)p; (void)a; (void)b; (void)c; (void)d;
@@ -89,18 +88,11 @@ static size_t sink_cb(char *p, size_t size, size_t n, void *u)
 
 static void check_curl(void)
 {
-   u32 *soc = (u32*)memalign(0x1000, SOC_SIZE);
    CURL *c;
    Result r;
-   if (!soc)
-   {
-      snprintf(upd_error, sizeof(upd_error), "no memory for the network");
-      return;
-   }
-   if (R_FAILED(r = socInit(soc, SOC_SIZE)))
+   if (R_FAILED(r = net_acquire()))
    {
       snprintf(upd_error, sizeof(upd_error), "network start failed (%08lX)", (unsigned long)r);
-      free(soc);
       return;
    }
    curl_global_init(CURL_GLOBAL_DEFAULT);
@@ -135,8 +127,7 @@ static void check_curl(void)
       curl_easy_cleanup(c);
    }
    curl_global_cleanup();
-   socExit();
-   free(soc);
+   net_release();
 }
 #endif
 

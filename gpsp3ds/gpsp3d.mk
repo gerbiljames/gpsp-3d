@@ -50,6 +50,17 @@ else
 $(info update check: no libcurl (pacman -S 3ds-curl), using the 3DS's own HTTPS)
 endif
 
+# json-c (devkitPro's 3ds-libjson-c) for the Archipelago BizHawk Client server;
+# without it the app builds without the server.
+ifneq ($(wildcard $(PORTLIBS)/lib/libjson-c.a),)
+CFLAGS   += -DHAVE_BHC
+LIBS     := -ljson-c $(LIBS)
+LIBDIRS  := $(PORTLIBS) $(filter-out $(PORTLIBS),$(LIBDIRS))
+$(info Archipelago: json-c)
+else
+$(info Archipelago: no json-c (pacman -S 3ds-libjson-c), built without the server)
+endif
+
 #---------------------------------------------------------------------------------
 ifneq ($(BUILD),$(notdir $(CURDIR)))
 #---------------------------------------------------------------------------------
